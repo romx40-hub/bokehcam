@@ -100,7 +100,7 @@ input[type=range]{flex:1;accent-color:var(--gold);height:32px}
   <div class="row"><label for="fs">Blende</label><input type="range" id="fs" min="0" max="9" step="1" value="1"><span id="fsv">f/1.4</span></div>
   <div class="chips" id="looks" role="group" aria-label="Look"></div>
   <div class="ctl">
-   <div class="l"><button id="bClips">Clips <span id="nClips">0</span></button></div>
+   <div class="l"><button id="bClips">Clips <span id="nClips">0</span></button><button id="bTools" aria-pressed="false">Regler</button></div>
    <button id="bRec" aria-label="Aufnahme starten" disabled><i></i></button>
    <div class="r"><button id="bFoc" aria-pressed="false" title="Schärfe zwischen Person und Hintergrund wechseln">Fokus</button><button id="bFlip" aria-label="Kamera wechseln">Wenden</button></div>
   </div>
@@ -126,6 +126,30 @@ select{background:#1d1d21;border:1px solid var(--line);border-radius:10px;min-he
 .clip .m{color:var(--mute);font-size:13px}
 #toast{position:fixed;left:50%;top:70px;transform:translateX(-50%);background:#2c2c33;padding:10px 16px;border-radius:12px;opacity:0;transition:opacity .3s;z-index:9;pointer-events:none;max-width:90%;text-align:center}
 #veil{position:fixed;inset:0;background:rgba(0,0,0,.4);display:none;z-index:4}
+</style>
+<style>
+#bTools{display:none}
+#bTools[aria-pressed=true]{background:var(--gold);color:#111;border-color:var(--gold)}
+@media (orientation:landscape) and (max-height:600px){
+#app{grid-template-columns:minmax(0,1fr) 104px;grid-template-rows:minmax(0,1fr)}
+#top{position:fixed;top:env(safe-area-inset-top);left:env(safe-area-inset-left);right:calc(104px + env(safe-area-inset-right));z-index:3;padding:6px 10px;justify-content:flex-end;background:linear-gradient(rgba(0,0,0,.55),transparent);pointer-events:none}
+#top>*{pointer-events:auto}
+#top h1{display:none}
+#stage{grid-column:1;grid-row:1}
+#hud{top:58px}
+#dock{grid-column:2;grid-row:1;border-top:0;border-left:1px solid var(--line);padding:8px 6px;display:flex;flex-direction:column;justify-content:center;gap:8px}
+.ctl{display:flex;flex-direction:column;align-items:center;gap:12px}
+.ctl .l,.ctl .r{flex-direction:column;gap:8px;align-items:stretch;width:100%}
+.ctl .l button,.ctl .r button{font-size:13px;padding:0 6px}
+#bTools{display:block}
+#dock .row,#dock .chips{position:fixed;left:calc(env(safe-area-inset-left) + 8px);right:calc(104px + env(safe-area-inset-right) + 8px);z-index:3;background:rgba(20,20,23,.85);border-radius:14px;display:none}
+#dock .row{bottom:calc(env(safe-area-inset-bottom) + 60px);padding:4px 12px}
+#dock .chips{bottom:calc(env(safe-area-inset-bottom) + 8px);padding:5px}
+body.tools #dock .row,body.tools #dock .chips{display:flex}
+#empty{padding:12px}#empty .box{gap:8px}#empty h2{font-size:22px}#empty p{font-size:14px}
+.sheet{inset:0 0 0 auto;width:min(420px,75vw);max-height:none;border-top:0;border-left:1px solid var(--line);border-radius:18px 0 0 18px;transform:translateX(105%);padding-right:env(safe-area-inset-right)}
+.sheet.open{transform:none}
+}
 </style>
 <div id="veil"></div>
 <section class="sheet" id="sSet" aria-label="Einstellungen">
@@ -365,6 +389,7 @@ canvas.addEventListener('pointerdown',e=>{const r=canvas.getBoundingClientRect()
  const t=$('reticle'),s=$('stage').getBoundingClientRect();t.style.left=e.clientX-s.left+'px';t.style.top=e.clientY-s.top+'px';t.style.opacity=1;clearTimeout(t.h);t.h=setTimeout(()=>t.style.opacity=0,900);
  if($('fmode').value==='0')toast('Tipp: Für freie Fokuswahl unter „Pro“ den Fokuspunkt-Modus wählen.',2200)});
 const open=id=>{$(id).classList.add('open');$('veil').style.display='block'};const close=()=>{document.querySelectorAll('.sheet').forEach(s=>s.classList.remove('open'));$('veil').style.display='none'};
+$('bTools').onclick=()=>{const on=document.body.classList.toggle('tools');$('bTools').setAttribute('aria-pressed',on)};
 $('bSet').onclick=()=>open('sSet');$('bClips').onclick=()=>open('sClips');$('veil').onclick=close;document.querySelectorAll('[data-close]').forEach(b=>b.onclick=close);
 $('clipList').onclick=e=>{const s=e.target.dataset.save,d=e.target.dataset.del;if(s!=null)save(clips[s]);if(d!=null){URL.revokeObjectURL(clips[d].url);clips.splice(d,1);renderClips()}};
 $('grd').onchange=()=>{$('grid').style.display=$('grd').checked?'block':'none';fitGrid()};
