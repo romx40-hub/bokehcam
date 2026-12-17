@@ -1,0 +1,383 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Bokeh Cam</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#0b0b0d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="BokehCam">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b0b0d;--ink:#f2f0ea;--mute:#9a978f;--line:#26262b;--panel:#141417;--acc:#ff3b30;--gold:#ffc44d}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+button,select,input{font:inherit;color:inherit}
+button{background:#1d1d21;border:1px solid var(--line);border-radius:12px;min-height:44px;padding:0 14px;cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+h1,h2{font-family:"Space Grotesk",sans-serif;font-weight:600;margin:0;line-height:1.05}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#app{display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:100%}
+#top{display:flex;align-items:center;gap:8px;padding:10px 12px}
+#top h1{font-size:20px;flex:1}
+#top h1 b{color:var(--gold);font-weight:600}
+.seg{display:flex;background:#1a1a1e;border-radius:12px;padding:3px}
+.seg button{border:0;background:none;min-height:38px;padding:0 12px;border-radius:9px;color:var(--mute)}
+.seg button[aria-pressed=true]{background:#2c2c33;color:var(--ink)}
+#stage{position:relative;display:grid;place-items:center;background:#000;overflow:hidden}
+#c{max-width:100%;max-height:100%;display:block;touch-action:manipulation}
+#grid{position:absolute;pointer-events:none;border:0;display:none}
+#grid i{position:absolute;background:rgba(255,255,255,.28)}
+#hud{position:absolute;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;font:600 13px "Space Grotesk",sans-serif}
+.tag{background:rgba(0,0,0,.55);padding:5px 9px;border-radius:8px}
+#rec{display:none;color:#fff;background:var(--acc)}
+#rec.on{display:inline-block;animation:bl 1s steps(2) infinite}
+@keyframes bl{50%{opacity:.55}}
+#meter{position:absolute;right:10px;bottom:12px;width:6px;height:90px;background:rgba(255,255,255,.15);border-radius:3px;overflow:hidden;pointer-events:none}
+#meter i{position:absolute;left:0;right:0;bottom:0;height:0;background:linear-gradient(#ff3b30,#ffc44d 30%,#4cd964 60%)}
+#reticle{position:absolute;width:70px;height:70px;border:2px solid var(--gold);border-radius:50%;pointer-events:none;opacity:0;transform:translate(-50%,-50%);transition:opacity .4s}
+#empty{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center}
+#empty .box{max-width:420px;display:grid;gap:14px}
+#empty h2{font-size:30px}
+#empty p{margin:0;color:var(--mute)}
+.big{background:var(--gold);color:#111;border:0;font-weight:600;min-height:52px;font-size:16px}
+#prog{position:absolute;left:0;bottom:0;height:3px;background:var(--acc);width:0}
+</style>
+<div id="app">
+ <header id="top">
+  <h1>Bokeh<b>Cam</b></h1>
+  <div class="seg" role="group" aria-label="Quelle">
+   <button id="mLive" aria-pressed="true">Live</button>
+   <button id="mFile" aria-pressed="false">Import</button>
+  </div>
+  <button id="bSet" aria-label="Einstellungen">Pro</button>
+ </header>
+ <main id="stage">
+  <canvas id="c" width="720" height="1280"></canvas>
+  <div id="grid"><i style="left:33.33%;top:0;bottom:0;width:1px"></i><i style="left:66.66%;top:0;bottom:0;width:1px"></i><i style="top:33.33%;left:0;right:0;height:1px"></i><i style="top:66.66%;left:0;right:0;height:1px"></i></div>
+  <div id="hud"><span class="tag" id="info">–</span><span class="tag" id="rec">REC 00:00</span></div>
+  <div id="meter"><i></i></div>
+  <div id="reticle"></div>
+  <div id="prog"></div>
+  <div id="empty"><div class="box">
+   <h2 id="eT">Kino-Look für dein Handy</h2>
+   <p id="eP">Die KI erkennt Personen und legt eine echte Objektiv-Unschärfe auf den Hintergrund – live beim Filmen.</p>
+   <button class="big" id="eB">Kamera starten</button>
+   <button id="eB2">Stattdessen Video importieren</button>
+  </div></div>
+ </main>
+<style>
+#dock{background:var(--panel);border-top:1px solid var(--line);padding:10px 12px 12px;display:grid;gap:10px}
+.row{display:flex;align-items:center;gap:10px}
+.row label{font-size:13px;color:var(--mute);white-space:nowrap}
+#fsv{font:600 22px "Space Grotesk",sans-serif;color:var(--gold);width:64px;text-align:right}
+input[type=range]{flex:1;accent-color:var(--gold);height:32px}
+.chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+.chips::-webkit-scrollbar{display:none}
+.chips button{flex:none;min-height:38px;border-radius:19px;font-size:14px}
+.chips button[aria-pressed=true]{background:var(--ink);color:#111;border-color:var(--ink)}
+.ctl{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px}
+.ctl .l,.ctl .r{display:flex;gap:8px}
+.ctl .r{justify-content:flex-end}
+#bRec{width:74px;height:74px;border-radius:50%;border:4px solid var(--ink);background:none;display:grid;place-items:center;padding:0}
+#bRec i{width:56px;height:56px;border-radius:50%;background:var(--acc);transition:all .2s}
+#bRec.on i{width:28px;height:28px;border-radius:6px}
+#bRec:disabled{opacity:.4}
+#bFoc[aria-pressed=true]{background:var(--gold);color:#111;border-color:var(--gold)}
+</style>
+ <footer id="dock">
+  <div class="row"><label for="fs">Blende</label><input type="range" id="fs" min="0" max="9" step="1" value="1"><span id="fsv">f/1.4</span></div>
+  <div class="chips" id="looks" role="group" aria-label="Look"></div>
+  <div class="ctl">
+   <div class="l"><button id="bClips">Clips <span id="nClips">0</span></button></div>
+   <button id="bRec" aria-label="Aufnahme starten" disabled><i></i></button>
+   <div class="r"><button id="bFoc" aria-pressed="false" title="Schärfe zwischen Person und Hintergrund wechseln">Fokus</button><button id="bFlip" aria-label="Kamera wechseln">Wenden</button></div>
+  </div>
+ </footer>
+</div>
+<input type="file" id="file" accept="video/*" hidden>
+
+<style>
+.sheet{position:fixed;inset:auto 0 0 0;max-height:82%;background:var(--panel);border-top:1px solid var(--line);border-radius:18px 18px 0 0;transform:translateY(105%);transition:transform .25s;display:flex;flex-direction:column;z-index:5;padding-bottom:env(safe-area-inset-bottom)}
+.sheet.open{transform:none}
+.sh{display:flex;align-items:center;padding:14px 16px;border-bottom:1px solid var(--line)}
+.sh h2{font-size:22px;flex:1}
+.sb{overflow-y:auto;padding:6px 16px 18px}
+.sb h3{font:600 13px Inter,sans-serif;color:var(--gold);margin:18px 0 4px}
+.f{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid #1e1e22}
+.f>span{font-size:14px}
+.f small{display:block;color:var(--mute);font-size:12px}
+select{background:#1d1d21;border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 10px;font-size:16px;width:100%}
+.f input[type=checkbox]{width:24px;height:24px;accent-color:var(--gold);justify-self:end}
+.clip{display:grid;grid-template-columns:120px minmax(0,1fr);gap:12px;padding:12px 0;border-bottom:1px solid #1e1e22;align-items:center}
+.clip video{width:120px;height:120px;object-fit:cover;background:#000;border-radius:10px}
+.clip .a{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.clip .m{color:var(--mute);font-size:13px}
+#toast{position:fixed;left:50%;top:70px;transform:translateX(-50%);background:#2c2c33;padding:10px 16px;border-radius:12px;opacity:0;transition:opacity .3s;z-index:9;pointer-events:none;max-width:90%;text-align:center}
+#veil{position:fixed;inset:0;background:rgba(0,0,0,.4);display:none;z-index:4}
+</style>
+<div id="veil"></div>
+<section class="sheet" id="sSet" aria-label="Einstellungen">
+ <div class="sh"><h2>Pro-Einstellungen</h2><button data-close>Fertig</button></div>
+ <div class="sb">
+  <h3>Aufnahme</h3>
+  <label class="f"><span>Auflösung</span><select id="res"><option value="1280">720p HD</option><option value="1920" selected>1080p Full HD</option><option value="3840">2160p 4K (falls möglich)</option></select></label>
+  <label class="f"><span>Bildrate<small>24 fps = Kino-Bewegung</small></span><select id="fps"><option>24</option><option>25</option><option selected>30</option><option>60</option></select></label>
+  <label class="f"><span>Bitrate</span><select id="br"><option value="0.6">Standard</option><option value="1" selected>Hoch</option><option value="1.8">Maximal</option></select></label>
+  <label class="f"><span>Kinobalken</span><select id="bars"><option value="0">Aus</option><option value="1.85">1,85 : 1</option><option value="2">2 : 1</option><option value="2.39">2,39 : 1 Cinemascope</option></select></label>
+  <label class="f"><span>Ton<small>Roh klingt natürlicher</small></span><select id="aud"><option value="raw">Roh (keine Filter)</option><option value="voice">Sprache optimiert</option><option value="off">Kein Ton</option></select></label>
+  <h3>Schärfe &amp; Bokeh</h3>
+  <label class="f"><span>Fokus-Modus</span><select id="fmode"><option value="0">Person (KI)</option><option value="1">Fokuspunkt (antippen)</option><option value="2">Tilt-Shift (antippen)</option></select></label>
+  <label class="f"><span>Kantenweichheit</span><input type="range" id="feath" min="0" max="100" value="45"></label>
+  <label class="f"><span>Lichter-Bokeh<small>Leuchtende Unschärfekreise</small></span><input type="range" id="boost" min="0" max="100" value="45"></label>
+  <label class="f"><span>Größe Fokusbereich<small>Für Punkt &amp; Tilt-Shift</small></span><input type="range" id="ptr" min="5" max="45" value="18"></label>
+  <label class="f"><span>Bokeh-Qualität</span><select id="taps"><option value="24">Schnell</option><option value="40" selected>Hoch</option><option value="64">Ultra</option></select></label>
+  <label class="f"><span>KI-Erkennung</span><select id="aiq"><option value="0" selected>Genau</option><option value="1">Schnell</option></select></label>
+  <label class="f"><span>Fokus-Wechsel Dauer</span><select id="rack"><option value="0.8">Schnell 0,8 s</option><option value="1.6" selected>Normal 1,6 s</option><option value="3">Langsam 3 s</option></select></label>
+  <h3>Bild</h3>
+  <label class="f"><span>Belichtung</span><input type="range" id="exp" min="-100" max="100" value="0"></label>
+  <label class="f"><span>Weißabgleich<small>kühl ↔ warm</small></span><input type="range" id="wb" min="-100" max="100" value="0"></label>
+  <label class="f"><span>Zoom (digital)</span><input type="range" id="zoom" min="100" max="300" value="100"></label>
+  <label class="f"><span>Vignette</span><input type="range" id="vig" min="0" max="100" value="0"></label>
+  <label class="f"><span>Filmkorn</span><input type="range" id="grain" min="0" max="100" value="0"></label>
+  <h3>Hilfen</h3>
+  <label class="f"><span>Frontkamera spiegeln</span><input type="checkbox" id="mir" checked></label>
+  <label class="f"><span>Drittel-Raster</span><input type="checkbox" id="grd"></label>
+  <label class="f"><span>Tonpegel anzeigen</span><input type="checkbox" id="mtr" checked></label>
+ </div>
+</section>
+<section class="sheet" id="sClips" aria-label="Clips">
+ <div class="sh"><h2>Deine Clips</h2><button data-close>Schließen</button></div>
+ <div class="sb" id="clipList"><p style="color:var(--mute)">Noch keine Aufnahmen.</p></div>
+</section>
+<div id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation@0.1.1675465747/selfie_segmentation.js" crossorigin="anonymous"></script>
+<script>
+{
+const $=i=>document.getElementById(i);
+const FS=[1.2,1.4,1.8,2,2.8,4,5.6,8,11,16];
+const LOOKS={
+ 'Natürlich':{},
+ 'Kino':{con:1.12,sat:.88,teal:.9,temp:.08,vig:.3,lift:.02},
+ 'Warm':{temp:.55,sat:1.06,con:1.04},
+ 'Kühl':{temp:-.5,tint:.1,con:1.05},
+ 'Vintage':{con:.9,sat:.72,temp:.35,lift:.06,vig:.4,grain:.05},
+ 'Noir':{bw:1,con:1.28,vig:.45,grain:.04},
+ 'Log flach':{con:.78,sat:.78,lift:.05}
+};
+const S={look:'Kino',inv:0,invT:0,mode:'live',facing:'user',pt:[.5,.5]};
+let canvas=$('c'),gl=canvas.getContext('webgl2',{alpha:false,premultipliedAlpha:false,preserveDrawingBuffer:false});
+const vCam=document.createElement('video'),vFile=document.createElement('video');
+for(const v of [vCam,vFile]){v.playsInline=true;v.setAttribute('playsinline','');v.crossOrigin='anonymous'}
+vCam.muted=true;vFile.loop=true;
+let src=null,camStream=null,seg=null,segOK=false,segBusy=false,maskCh=-1;
+const toast=(t,ms=2600)=>{const e=$('toast');e.textContent=t;e.style.opacity=1;clearTimeout(toast.t);toast.t=setTimeout(()=>e.style.opacity=0,ms)};
+
+/* ---------- WebGL ---------- */
+const VS=`#version 300 es
+in vec2 p;out vec2 uv;void main(){uv=p*.5+.5;gl_Position=vec4(p,0,1);}`;
+const FM=`#version 300 es
+precision highp float;in vec2 uv;out vec4 o;uniform sampler2D N,P;uniform float k,ch;uniform vec2 px;
+float g(vec2 q){vec4 t=texture(N,q);return ch>.5?t.r:t.a;}
+void main(){float m=(g(uv)*4.+g(uv+vec2(px.x,0))+g(uv-vec2(px.x,0))+g(uv+vec2(0,px.y))+g(uv-vec2(0,px.y)))/8.;
+o=vec4(vec3(mix(texture(P,uv).r,m,k)),1);}`;
+const FF=`#version 300 es
+precision highp float;in vec2 uv;out vec4 o;
+uniform sampler2D V,M;uniform vec2 R,pt;
+uniform float rad,lo,hi,mode,inv,ptR,mOK,boost,zoom,mir,bars,ex,con,sat,temp,tint,teal,bw,lift,vig,grain,t,taps;
+vec2 S(vec2 p){if(mir>.5)p.x=1.-p.x;return (p-.5)/zoom+.5;}
+float hs(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
+float F(vec2 p){float f;
+ if(mode<.5)f=mOK>.5?smoothstep(lo,hi,texture(M,S(p)).r):1.;
+ else if(mode<1.5){vec2 d=(p-pt)*vec2(R.x/R.y,1.);f=1.-smoothstep(ptR,ptR*2.,length(d));}
+ else f=1.-smoothstep(ptR*.6,ptR*1.8,abs(p.y-pt.y));
+ return mix(f,1.-f,inv);}
+void main(){vec2 p=uv;
+ if(bars>0.){float a=R.x/R.y,vs=a/bars;if(vs<1.&&abs(p.y-.5)>vs*.5){o=vec4(0,0,0,1);return;}}
+ float f=F(p);vec3 sh=texture(V,S(p)).rgb,c=sh;float r=rad*(1.-f);
+ if(r>.7){vec3 a=vec3(0);float ws=0.,lod=max(0.,log2(r*1.6/sqrt(taps))),rot=hs(p*R)*.8;
+  for(int i=0;i<64;i++){if(float(i)>=taps)break;float fi=float(i)+.5,rr=sqrt(fi/taps)*r,an=fi*2.39996+rot;
+   vec2 q=p+vec2(cos(an),sin(an))*rr/R;vec3 s=textureLod(V,S(q),lod).rgb;float l=dot(s,vec3(.299,.587,.114));
+   float w=(1.-F(q)*.92)*(1.+boost*8.*l*l*l*l);a+=s*w;ws+=w;}
+  c=mix(a/max(ws,1e-4),sh,f);}
+ c*=exp2(ex);c.r+=temp*.07;c.b-=temp*.07;c.g+=tint*.04;
+ c=c*(1.-lift)+lift;
+ float l=dot(c,vec3(.299,.587,.114));
+ c=mix(vec3(l),c,sat);
+ c+=teal*mix(vec3(-.035,.015,.05),vec3(.06,.015,-.05),smoothstep(.15,.85,l));
+ c=mix(c,vec3(l),bw);
+ c=clamp((c-.5)*con+.5,0.,1.);
+ vec2 d=(p-.5)*vec2(R.x/R.y,1.)/max(R.x/R.y,1.)*1.4;c*=1.-vig*smoothstep(.35,1.,length(d));
+ c+=(hs(p*R+t)-.5)*grain;
+ o=vec4(c,1);}`;
+function sh(type,s){const x=gl.createShader(type);gl.shaderSource(x,s);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))throw gl.getShaderInfoLog(x);return x}
+function prog(fs){const p=gl.createProgram();gl.attachShader(p,sh(gl.VERTEX_SHADER,VS));gl.attachShader(p,sh(gl.FRAGMENT_SHADER,fs));gl.bindAttribLocation(p,0,'p');gl.linkProgram(p);const u={};const n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);for(let i=0;i<n;i++){const a=gl.getActiveUniform(p,i);u[a.name]=gl.getUniformLocation(p,a.name)}return{p,u}}
+function tex(mip){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,mip?gl.LINEAR_MIPMAP_LINEAR:gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);return t}
+let PM,PF,tV,tN,mt=[],fb=[],cur=0,MW=256,MH=256;
+if(!gl){toast('WebGL 2 wird von diesem Browser nicht unterstützt.',8000)}else{
+ PM=prog(FM);PF=prog(FF);
+ const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+ gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+ tV=tex(true);tN=tex(false);
+ for(let i=0;i<2;i++){mt[i]=tex(false);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,MW,MH,0,gl.RGBA,gl.UNSIGNED_BYTE,null);fb[i]=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,fb[i]);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,mt[i],0)}
+ gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+}
+
+/* ---------- Segmentation ---------- */
+const probe=document.createElement('canvas');probe.width=probe.height=16;const pc=probe.getContext('2d',{willReadFrequently:true});
+function detectCh(mask){pc.clearRect(0,0,16,16);pc.drawImage(mask,0,0,16,16);const d=pc.getImageData(0,0,16,16).data;let ra=0,rr=0,ma=0,mr=0,n=256;
+ for(let i=0;i<d.length;i+=4){ma+=d[i+3];mr+=d[i]}ma/=n;mr/=n;for(let i=0;i<d.length;i+=4){ra+=(d[i+3]-ma)**2;rr+=(d[i]-mr)**2}
+ if(ra+rr>n*60)maskCh=ra>=rr?0:1}
+function onSeg(r){const m=r.segmentationMask;if(!m||!gl)return;if(maskCh<0)detectCh(m);
+ gl.bindTexture(gl.TEXTURE_2D,tN);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,m);
+ const nx=1-cur;gl.bindFramebuffer(gl.FRAMEBUFFER,fb[nx]);gl.viewport(0,0,MW,MH);gl.useProgram(PM.p);
+ gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tN);gl.uniform1i(PM.u.N,0);
+ gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,mt[cur]);gl.uniform1i(PM.u.P,1);
+ gl.uniform1f(PM.u.k,segOK?.6:1);gl.uniform1f(PM.u.ch,maskCh===1?1:0);gl.uniform2f(PM.u.px,1/MW,1/MH);
+ gl.drawArrays(gl.TRIANGLE_STRIP,0,4);gl.bindFramebuffer(gl.FRAMEBUFFER,null);cur=nx;segOK=true}
+async function initSeg(){
+ if(!window.SelfieSegmentation){toast('KI-Modell nicht geladen – Fokuspunkt-Modus aktiv.',5000);$('fmode').value='1';return}
+ try{seg=new SelfieSegmentation({locateFile:f=>'https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation@0.1.1675465747/'+f});seg.setOptions({modelSelection:+$('aiq').value,selfieMode:false});seg.onResults(onSeg);await seg.initialize()}
+ catch(e){seg=null;toast('KI konnte nicht starten – Fokuspunkt-Modus aktiv.',5000);$('fmode').value='1'}}
+let segKey='',segErr=0;
+async function resetSeg(){const o=seg;seg=null;segOK=false;maskCh=-1;try{await o?.close()}catch(e){}await initSeg()}
+async function segStep(){if(!seg||segBusy||!src||src.readyState<2)return;const key=src.videoWidth+'x'+src.videoHeight;
+ segBusy=true;try{if(segKey&&segKey!==key){segKey=key;await resetSeg();segBusy=false;return}segKey=key;await seg.send({image:src});segErr=0}catch(e){if(++segErr>3){segErr=0;await resetSeg()}}segBusy=false}
+
+/* ---------- Render ---------- */
+let last=0,t0=performance.now();
+function frame(now){requestAnimationFrame(frame);
+ const fps=+$('fps').value;if(now-last<1000/fps-3)return;last=now;
+ if(!gl||!src||src.readyState<2||!src.videoWidth)return;
+ const cap=+$('res').value;let w=src.videoWidth,h=src.videoHeight,k=Math.min(1,cap/Math.max(w,h));w=Math.round(w*k/2)*2;h=Math.round(h*k/2)*2;
+ if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;fitGrid()}
+ segStep();
+ // rack focus animation
+ const dur=+$('rack').value*1000;if(S.inv!==S.invT){const st=(now-(S.rs||now))/dur;S.inv=S.invT?Math.min(1,st):Math.max(0,1-st);}
+ const e=S.inv;const ease=e*e*(3-2*e);
+ gl.bindTexture(gl.TEXTURE_2D,tV);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,src);gl.generateMipmap(gl.TEXTURE_2D);
+ gl.viewport(0,0,w,h);gl.useProgram(PF.p);const u=PF.u,L=LOOKS[S.look]||{};
+ gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tV);gl.uniform1i(u.V,0);
+ gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,mt[cur]);gl.uniform1i(u.M,1);
+ const f=FS[+$('fs').value],short=Math.min(w,h),fe=+$('feath').value/100;
+ gl.uniform2f(u.R,w,h);gl.uniform2f(u.pt,S.pt[0],S.pt[1]);
+ const set=(n,v)=>u[n]&&gl.uniform1f(u[n],v);
+ set('rad',short*.055*(1.2/f));set('lo',.5-.45*fe);set('hi',.55+.4*fe);set('mode',+$('fmode').value);set('inv',ease);
+ set('ptR',+$('ptr').value/100);set('mOK',segOK?1:0);set('boost',+$('boost').value/100);set('zoom',+$('zoom').value/100);
+ set('mir',(S.mode==='live'&&S.facing==='user'&&$('mir').checked)?1:0);set('bars',+$('bars').value);
+ set('ex',(+$('exp').value/100)*1.5);set('con',L.con??1);set('sat',L.sat??1);set('temp',(L.temp??0)+(+$('wb').value/100)*.8);set('tint',L.tint??0);
+ set('teal',L.teal??0);set('bw',L.bw??0);set('lift',L.lift??0);set('vig',Math.min(1,(L.vig??0)+(+$('vig').value/100)));set('grain',(L.grain??0)+(+$('grain').value/100)*.12);
+ set('t',(now-t0)%1000);set('taps',+$('taps').value);
+ gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+ meter();
+ if(S.mode==='file'&&vFile.duration)$('prog').style.width=(vFile.currentTime/vFile.duration*100)+'%';
+}
+requestAnimationFrame(frame);
+function fitGrid(){const g=$('grid'),r=canvas.getBoundingClientRect(),s=$('stage').getBoundingClientRect();Object.assign(g.style,{left:r.left-s.left+'px',top:r.top-s.top+'px',width:r.width+'px',height:r.height+'px'})}
+addEventListener('resize',fitGrid);
+
+/* ---------- Audio ---------- */
+let actx=null,an=null,anBuf=null,fileAudio=null;
+function ac(){if(!actx){actx=new (window.AudioContext||window.webkitAudioContext)()}if(actx.state==='suspended')actx.resume();return actx}
+function attachMeter(node){try{an=ac().createAnalyser();an.fftSize=512;anBuf=new Float32Array(an.fftSize);node.connect(an)}catch(e){an=null}}
+function meter(){const m=$('meter');m.style.display=$('mtr').checked&&an?'block':'none';if(!an)return;an.getFloatTimeDomainData(anBuf);let p=0;for(const x of anBuf)p=Math.max(p,Math.abs(x));
+ const db=20*Math.log10(p||1e-5);m.firstChild.style.height=Math.max(0,Math.min(100,(db+60)/60*100))+'%'}
+
+/* ---------- Sources ---------- */
+function stopCam(){if(camStream)camStream.getTracks().forEach(t=>t.stop());camStream=null}
+async function startCam(){
+ stopCam();const r=+$('res').value,a=$('aud').value;
+ const audio=a==='off'?false:(a==='raw'?{echoCancellation:false,noiseSuppression:false,autoGainControl:false}:{echoCancellation:true,noiseSuppression:true,autoGainControl:true});
+ try{
+  camStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:S.facing,width:{ideal:r},height:{ideal:Math.round(r*9/16)},frameRate:{ideal:+$('fps').value}},audio});
+ }catch(e){return camFail(e)}
+ vCam.srcObject=camStream;await vCam.play().catch(()=>{});src=vCam;S.mode='live';an=null;
+ if(camStream.getAudioTracks().length)attachMeter(ac().createMediaStreamSource(camStream));
+ $('empty').style.display='none';$('bRec').disabled=false;info();if(!seg)initSeg();
+}
+function camFail(e){$('eT').textContent='Kein Kamerazugriff';
+ $('eP').textContent='Erlaube Kamera und Mikrofon für diese Seite (iPhone: Einstellungen → Apps → Safari → Kamera/Mikrofon) und starte die App neu. Alternativ kannst du ein Video importieren.';
+ $('eB').textContent='Video aufnehmen oder importieren';$('eB').onclick=()=>$('file').click();$('eB2').style.display='none';$('empty').style.display='grid';toast('Kein Kamerazugriff: '+(e&&e.name||'abgelehnt'),4000)}
+function loadFile(f){
+ if(!f)return;stopCam();setMode('file',true);vFile.pause();if(vFile.src)URL.revokeObjectURL(vFile.src);vFile.muted=false;
+ if(!fileAudio){try{fileAudio=ac().createMediaElementSource(vFile);S.fileDest=actx.createMediaStreamDestination();S.mon=actx.createGain();S.mon.gain.value=1;fileAudio.connect(S.fileDest);fileAudio.connect(S.mon);S.mon.connect(actx.destination);attachMeter(fileAudio)}catch(e){}}
+ vFile.onloadeddata=()=>{src=vFile;vFile.play().catch(()=>{});$('empty').style.display='none';$('bRec').disabled=false;$('bRec').setAttribute('aria-label','Export starten');info();if(!seg)initSeg()};
+ vFile.src=URL.createObjectURL(f);vFile.load();
+}
+function info(){const s=src;if(!s)return;const k=Math.min(1,+$('res').value/Math.max(s.videoWidth,s.videoHeight||1));$('info').textContent=(S.mode==='live'?'LIVE ':'IMPORT ')+Math.round(Math.min(s.videoWidth,s.videoHeight)*k)+'p · '+$('fps').value+' fps'}
+function setMode(m,quiet){S.mode=m;$('mLive').setAttribute('aria-pressed',m==='live');$('mFile').setAttribute('aria-pressed',m==='file');$('bFlip').style.display=m==='live'?'':'none';
+ if(quiet)return;
+ if(m==='live'){vFile.pause();src=null;$('prog').style.width=0;startCam()}else{stopCam();src=vFile.src?vFile:null;if(src){vFile.play().catch(()=>{});$('empty').style.display='none'}else $('file').click()}}
+
+/* ---------- Recording ---------- */
+let rec=null,chunks=[],recStart=0,recTimer=0,wake=null;const clips=[];
+function mime(){const l=['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4;codecs=avc1,mp4a.40.2','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];return l.find(x=>window.MediaRecorder&&MediaRecorder.isTypeSupported(x))||''}
+async function startRec(){
+ if(!window.MediaRecorder||!canvas.captureStream)return toast('Dieser Browser kann nicht aufnehmen.');
+ const fps=+$('fps').value,vs=canvas.captureStream(fps),tracks=[...vs.getVideoTracks()];
+ if(S.mode==='live'&&camStream)tracks.push(...camStream.getAudioTracks());
+ if(S.mode==='file'&&S.fileDest)tracks.push(...S.fileDest.stream.getAudioTracks());
+ const mt=mime(),px=canvas.width*canvas.height,bps=Math.round(px*fps*0.12*+$('br').value);
+ try{rec=new MediaRecorder(new MediaStream(tracks),{mimeType:mt||undefined,videoBitsPerSecond:Math.min(bps,60e6),audioBitsPerSecond:192000})}catch(e){rec=new MediaRecorder(new MediaStream(tracks))}
+ chunks=[];rec.ondataavailable=e=>e.data.size&&chunks.push(e.data);rec.onstop=finishRec;
+ if(S.mode==='file'){vFile.loop=false;vFile.pause();vFile.currentTime=0;await new Promise(r=>vFile.addEventListener('seeked',r,{once:true}));vFile.onended=()=>stopRec();await vFile.play().catch(()=>{})}
+ rec.start(1000);recStart=performance.now();$('bRec').classList.add('on');$('rec').classList.add('on');
+ recTimer=setInterval(()=>{const s=(performance.now()-recStart)/1000|0;$('rec').textContent='REC '+String(s/60|0).padStart(2,'0')+':'+String(s%60).padStart(2,'0')},250);
+ try{wake=await navigator.wakeLock?.request('screen')}catch(e){}
+}
+function stopRec(){if(rec&&rec.state!=='inactive')rec.stop();clearInterval(recTimer);$('bRec').classList.remove('on');$('rec').classList.remove('on');$('rec').textContent='REC 00:00';if(S.mode==='file'){vFile.onended=null;vFile.loop=true;vFile.play().catch(()=>{})}try{wake?.release()}catch(e){}}
+function finishRec(){const type=rec.mimeType||'video/webm',blob=new Blob(chunks,{type}),ext=type.includes('mp4')?'mp4':'webm';
+ const d=new Date(),p=n=>String(n).padStart(2,'0'),name=`BokehCam-${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.${ext}`;
+ clips.unshift({blob,url:URL.createObjectURL(blob),name,dur:(performance.now()-recStart)/1000,look:S.look,f:FS[+$('fs').value]});renderClips();toast('Clip gespeichert – unter „Clips“');}
+function renderClips(){$('nClips').textContent=clips.length;const L=$('clipList');if(!clips.length){L.innerHTML='<p style="color:var(--mute)">Noch keine Aufnahmen.</p>';return}
+ L.innerHTML=clips.map((c,i)=>`<div class="clip"><video src="${c.url}" controls playsinline preload="metadata"></video><div><b>${c.name.replace(/[<>&]/g,'')}</b><div class="m">${c.dur.toFixed(1)} s · ${(c.blob.size/1048576).toFixed(1)} MB · ${c.look} · f/${c.f}</div><div class="a"><button data-save="${i}">Speichern</button><button data-del="${i}">Löschen</button></div></div></div>`).join('')}
+let dl=null;try{window.claude?.use?.('downloads').then(d=>dl=d).catch(()=>{})}catch(e){}
+async function save(c){
+ if(dl){try{await dl.save({filename:c.name,data:c.blob});return}catch(e){try{await dl.save({filename:c.name,data:new Uint8Array(await c.blob.arrayBuffer())});return}catch(e2){}}}
+ try{const f=new File([c.blob],c.name,{type:c.blob.type});if(navigator.canShare?.({files:[f]})){await navigator.share({files:[f]});return}}catch(e){}
+ const a=document.createElement('a');a.href=c.url;a.download=c.name;document.body.appendChild(a);a.click();a.remove();
+ setTimeout(()=>toast('Falls nichts passiert: Video lange drücken → „Speichern“.',4000),800)}
+
+/* ---------- UI ---------- */
+$('looks').innerHTML=Object.keys(LOOKS).map(k=>`<button aria-pressed="${k===S.look}">${k}</button>`).join('');
+$('looks').onclick=e=>{const b=e.target.closest('button');if(!b)return;S.look=b.textContent;for(const x of $('looks').children)x.setAttribute('aria-pressed',x===b);store()};
+const fsUpd=()=>{$('fsv').textContent='f/'+FS[+$('fs').value]};$('fs').oninput=()=>{fsUpd();store()};
+$('bRec').onclick=()=>{ac();rec&&rec.state==='recording'?stopRec():startRec()};
+$('bFoc').onclick=()=>{S.invT=S.invT?0:1;S.rs=performance.now()-(S.invT?S.inv:1-S.inv)*(+$('rack').value*1000);$('bFoc').setAttribute('aria-pressed',!!S.invT);toast(S.invT?'Schärfe → Hintergrund':'Schärfe → Person',1200)};
+$('bFlip').onclick=()=>{if(rec&&rec.state==='recording')return toast('Während der Aufnahme nicht möglich');S.facing=S.facing==='user'?'environment':'user';startCam()};
+$('mLive').onclick=()=>{if(rec&&rec.state==='recording')return;setMode('live')};
+$('mFile').onclick=()=>{if(rec&&rec.state==='recording')return;setMode('file')};
+$('eB').onclick=()=>{ac();startCam()};$('eB2').onclick=()=>$('file').click();
+$('file').onchange=e=>{ac();loadFile(e.target.files[0]);e.target.value=''};
+canvas.addEventListener('pointerdown',e=>{const r=canvas.getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;S.pt=[x,1-y];
+ const t=$('reticle'),s=$('stage').getBoundingClientRect();t.style.left=e.clientX-s.left+'px';t.style.top=e.clientY-s.top+'px';t.style.opacity=1;clearTimeout(t.h);t.h=setTimeout(()=>t.style.opacity=0,900);
+ if($('fmode').value==='0')toast('Tipp: Für freie Fokuswahl unter „Pro“ den Fokuspunkt-Modus wählen.',2200)});
+const open=id=>{$(id).classList.add('open');$('veil').style.display='block'};const close=()=>{document.querySelectorAll('.sheet').forEach(s=>s.classList.remove('open'));$('veil').style.display='none'};
+$('bSet').onclick=()=>open('sSet');$('bClips').onclick=()=>open('sClips');$('veil').onclick=close;document.querySelectorAll('[data-close]').forEach(b=>b.onclick=close);
+$('clipList').onclick=e=>{const s=e.target.dataset.save,d=e.target.dataset.del;if(s!=null)save(clips[s]);if(d!=null){URL.revokeObjectURL(clips[d].url);clips.splice(d,1);renderClips()}};
+$('grd').onchange=()=>{$('grid').style.display=$('grd').checked?'block':'none';fitGrid()};
+$('aiq').onchange=()=>seg&&seg.setOptions({modelSelection:+$('aiq').value});
+for(const id of ['res','fps','aud'])$(id).addEventListener('change',()=>{if(S.mode==='live'&&camStream&&!(rec&&rec.state==='recording'))startCam();info()});
+const KEYS=['fs','res','fps','br','bars','aud','fmode','feath','boost','ptr','taps','aiq','rack','exp','wb','zoom','vig','grain','mir','grd','mtr'];
+function store(){try{const o={look:S.look};for(const k of KEYS){const e=$(k);o[k]=e.type==='checkbox'?e.checked:e.value}localStorage.setItem('bokehcam',JSON.stringify(o))}catch(e){}}
+try{const o=JSON.parse(localStorage.getItem('bokehcam')||'null');if(o){for(const k of KEYS){const e=$(k);if(e&&k in o){if(e.type==='checkbox')e.checked=o[k];else e.value=o[k]}}if(LOOKS[o.look]){S.look=o.look;for(const x of $('looks').children)x.setAttribute('aria-pressed',x.textContent===S.look)}}}catch(e){}
+document.addEventListener('change',store);document.addEventListener('input',store);
+try{if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
+fsUpd();$('grid').style.display=$('grd').checked?'block':'none';
+}
+</script>
+
+</body>
+</html>
